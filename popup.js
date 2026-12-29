@@ -8,8 +8,7 @@ document.addEventListener('DOMContentLoaded', function() {
         showSearch: true,
         enterToSave: true,
         doubleClickEdit: true,
-        showRecoverBtn: true,
-        showSaveNotifications: true
+        showRecoverBtn: true
     };
 
     // Get all DOM elements first
@@ -32,7 +31,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const enterToSave = document.getElementById('enterToSave');
     const doubleClickEdit = document.getElementById('doubleClickEdit');
     const showRecoverBtn = document.getElementById('showRecoverBtn');
-    const showSaveNotifications = document.getElementById('showSaveNotifications');
     const resetSettingsBtn = document.getElementById('resetSettings');
     const decreaseFont = document.getElementById('decreaseFont');
     const increaseFont = document.getElementById('increaseFont');
@@ -46,6 +44,12 @@ document.addEventListener('DOMContentLoaded', function() {
     let undoTimeout = null;
     let isRecovering = false;
     let hasRecovered = false;
+    let activeEdit = null;
+    let pointerIsDown = false;
+    let pressedNoteId = null;
+    let doubleClickTimer = null;
+    let linkClickTimer = null;
+    const expandedIds = new Set();
     let currentTheme = localStorage.getItem('theme') || 'dark';
 
     // Cycle footer messages
@@ -131,7 +135,8 @@ document.addEventListener('DOMContentLoaded', function() {
     chrome.storage.onChanged.addListener(function(changes, areaName) {
         if (areaName === 'local' && changes.savedItems) {
             savedItems = changes.savedItems.newValue || [];
-            if (!document.querySelector('.edit-textarea:focus')) {
+            // Redrawing while a button is held down would swallow the click that ends an edit
+            if (!document.querySelector('.edit-textarea:focus') && !(activeEdit && pointerIsDown)) {
                 renderItems();
             }
         }
@@ -283,9 +288,6 @@ document.addEventListener('DOMContentLoaded', function() {
         if (validatedSettings.showRecoverBtn !== undefined) {
             showRecoverBtn.checked = validatedSettings.showRecoverBtn;
         }
-        if (validatedSettings.showSaveNotifications !== undefined) {
-            showSaveNotifications.checked = validatedSettings.showSaveNotifications;
-        }
 
         // Update UI based on validated settings
         updateButtonVisibility();
@@ -321,8 +323,7 @@ document.addEventListener('DOMContentLoaded', function() {
             showSearch: showSearch.checked,
             enterToSave: enterToSave.checked,
             doubleClickEdit: doubleClickEdit.checked,
-            showRecoverBtn: showRecoverBtn.checked,
-            showSaveNotifications: showSaveNotifications.checked
+            showRecoverBtn: showRecoverBtn.checked
         };
 
         const validatedSettings = validateAndApplySettings(settings);
@@ -397,10 +398,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 recoverButton.style.display = 'none'; // Keep hidden if no pending recovery
             }
         }
-    });
-
-    showSaveNotifications.addEventListener('change', function() {
-        saveSettings();
     });
 
     // Toggle settings panel
@@ -600,8 +597,15 @@ document.addEventListener('DOMContentLoaded', function() {
         );
 
         filteredItems.forEach(item => {
+            // Keep an open editor, and any unsaved text in it, across redraws
+            if (activeEdit && activeEdit.id === item.id) {
+                itemsList.appendChild(activeEdit.element);
+                return;
+            }
+
             const itemElement = document.createElement('div');
             itemElement.className = 'saved-item';
+            itemElement.dataset.id = item.id;
             
             const contentElement = document.createElement('div');
             contentElement.className = 'saved-item-content';
@@ -618,17 +622,27 @@ document.addEventListener('DOMContentLoaded', function() {
             if (showExpandBtn.checked && shouldShowExpandButton) {
                 const expandButton = document.createElement('button');
                 expandButton.className = 'expand-btn';
-                expandButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>';
                 expandButton.title = 'Expand/Collapse';
                 expandButton.style.display = 'flex';
+
+                const showExpanded = function(expanded) {
+                    contentElement.classList.toggle('expanded', expanded);
+                    itemElement.classList.toggle('is-expanded', expanded);
+                    expandButton.innerHTML = expanded
+                        ? '<svg class="icon" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5z"/></svg>'
+                        : '<svg class="icon" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>';
+                };
+                showExpanded(expandedIds.has(item.id));
                 
                 expandButton.addEventListener('click', function(e) {
                     e.stopPropagation();
-                    contentElement.classList.toggle('expanded');
-                    itemElement.classList.toggle('is-expanded', contentElement.classList.contains('expanded'));
-                    expandButton.innerHTML = contentElement.classList.contains('expanded') 
-                        ? '<svg class="icon" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5z"/></svg>'
-                        : '<svg class="icon" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>';
+                    const expanded = !expandedIds.has(item.id);
+                    if (expanded) {
+                        expandedIds.add(item.id);
+                    } else {
+                        expandedIds.delete(item.id);
+                    }
+                    showExpanded(expanded);
                 });
                 
                 buttonContainer.appendChild(expandButton);
@@ -719,8 +733,6 @@ document.addEventListener('DOMContentLoaded', function() {
             
             // Handle hyperlink clicks and double-clicks
             if (doubleClickEdit.checked) {
-                let clickTimer;
-                
                 // Add click handler to the content element
                 contentElement.addEventListener('click', function(e) {
                     // Don't handle clicks on buttons
@@ -734,81 +746,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         e.stopPropagation();
                         
                         if (e.detail === 1) { // Single click
-                            clickTimer = setTimeout(() => {
-                                if (!this.classList.contains('editing')) {
-                                    chrome.tabs.create({ url: link.href });
-                                }
-                            }, 250);
+                            linkClickTimer = setTimeout(() => chrome.tabs.create({ url: link.href }), 250);
                         }
                     }
-                });
-
-                // Add double-click handler for the entire content
-                contentElement.addEventListener('dblclick', function(e) {
-                    // Don't handle double-clicks on buttons
-                    if (e.target.closest('.button-container')) {
-                        return;
-                    }
-
-                    // If clicking on a link, prevent default behavior
-                    const link = e.target.closest('a');
-                    if (link) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        clearTimeout(clickTimer);
-                    }
-                    
-                    // Hide action buttons during edit
-                    buttonContainer.style.display = 'none';
-
-                    const textarea = document.createElement('textarea');
-                    textarea.value = item.text;
-                    textarea.className = 'edit-textarea';
-                    textarea.style.width = '100%';
-                    
-                    // Set initial height based on content
-                    const lineHeight = parseInt(getComputedStyle(contentElement).lineHeight);
-                    const lines = item.text.split('\n').length;
-                    const initialHeight = Math.min(Math.max(lines * lineHeight, 60), 400);
-                    textarea.style.height = initialHeight + 'px';
-                    
-                    contentElement.replaceWith(textarea);
-                    textarea.focus();
-                    
-                    // Place cursor at the end of the text
-                    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-                    
-                    function saveEdit() {
-                        const newText = textarea.value.trim();
-                        if (newText && newText !== item.text) {
-                            chrome.storage.local.get(['savedItems'], function(result) {
-                                let currentItems = result.savedItems || [];
-                                const itemIndex = currentItems.findIndex(i => i.id === item.id);
-                                if (itemIndex !== -1) {
-                                    currentItems[itemIndex].text = newText;
-                                    chrome.storage.local.set({ savedItems: currentItems }, function() {
-                                        // The onChanged listener will call renderItems correctly
-                                        // but if not, we can force it here:
-                                        if (!document.querySelector('.edit-textarea:focus')) renderItems();
-                                    });
-                                } else {
-                                    renderItems();
-                                }
-                            });
-                        } else {
-                            renderItems();
-                        }
-                        // Restore action buttons just in case renderItems doesn't fully replace DOM immediately
-                        buttonContainer.style.display = 'flex';
-                    }
-                    
-                    textarea.addEventListener('blur', saveEdit);
-                    textarea.addEventListener('keydown', function(e) {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault();
-                            textarea.blur(); // Trigger blur to save edit
-                        }
-                    });
                 });
             } else {
                 // When double-click editing is off, only handle link clicks
@@ -824,6 +764,145 @@ document.addEventListener('DOMContentLoaded', function() {
             
             itemsList.appendChild(itemElement);
         });
+    }
+
+    // In-place editing. Every change is saved as it is typed, because closing the popup
+    // destroys the page without giving the editor a chance to save.
+
+    document.addEventListener('mousedown', function(e) {
+        if (e.detail !== 1) return;
+        const content = e.target.closest('.saved-item-content');
+        pressedNoteId = content ? content.closest('.saved-item').dataset.id : null;
+    }, true);
+
+    document.addEventListener('dblclick', function() {
+        if (!doubleClickEdit.checked || pressedNoteId === null) return;
+        clearTimeout(linkClickTimer);
+        stopWaitingForDoubleClick();
+        finishEdit();
+        if (!activeEdit) openEditor(pressedNoteId);
+    });
+
+    document.addEventListener('pointerdown', function() {
+        pointerIsDown = true;
+    }, true);
+
+    ['pointerup', 'pointercancel'].forEach(function(type) {
+        document.addEventListener(type, function() {
+            pointerIsDown = false;
+            stopWaitingForDoubleClick();
+            // Closing the editor moves the notes below it. If this press may start a
+            // double-click on one of them, the second press has to find it in the same place.
+            if (activeEdit && doubleClickEdit.checked && pressedNoteId !== null) {
+                doubleClickTimer = setTimeout(function() {
+                    doubleClickTimer = null;
+                    finishEdit();
+                }, 500);
+            } else {
+                // Runs after the click that this press produces
+                setTimeout(finishEdit, 0);
+            }
+        }, true);
+    });
+
+    function stopWaitingForDoubleClick() {
+        clearTimeout(doubleClickTimer);
+        doubleClickTimer = null;
+    }
+
+    function openEditor(noteId) {
+        const item = savedItems.find(i => String(i.id) === noteId);
+        const itemElement = Array.from(itemsList.children).find(el => el.dataset.id === noteId);
+        if (!item || !itemElement) return;
+
+        const contentElement = itemElement.querySelector('.saved-item-content');
+
+        const textarea = document.createElement('textarea');
+        textarea.value = item.text;
+        textarea.className = 'edit-textarea';
+        textarea.style.width = '100%';
+
+        // Set initial height based on content
+        const lineHeight = parseInt(getComputedStyle(contentElement).lineHeight);
+        const lines = item.text.split('\n').length;
+        const initialHeight = Math.min(Math.max(lines * lineHeight, 60), 400);
+        textarea.style.height = initialHeight + 'px';
+
+        const errorMessage = document.createElement('div');
+        errorMessage.className = 'edit-error';
+        errorMessage.setAttribute('role', 'alert');
+        errorMessage.textContent = 'Not saved. Storage may be full: shorten this note or delete others.';
+        errorMessage.hidden = true;
+
+        const editBox = document.createElement('div');
+        editBox.className = 'edit-box';
+        editBox.append(textarea, errorMessage);
+
+        // Hide action buttons during edit
+        itemElement.querySelector('.button-container').style.display = 'none';
+        contentElement.replaceWith(editBox);
+        textarea.focus();
+
+        // Place cursor at the end of the text
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+
+        const edit = {
+            id: item.id,
+            originalText: item.text,
+            element: itemElement,
+            textarea: textarea,
+            errorMessage: errorMessage,
+            pendingWrites: 0,
+            failed: false
+        };
+        activeEdit = edit;
+
+        textarea.addEventListener('input', function() {
+            saveEdit(edit);
+        });
+        textarea.addEventListener('blur', function() {
+            setTimeout(finishEdit, 0);
+        });
+        textarea.addEventListener('keydown', function(e) {
+            const composing = e.isComposing || e.keyCode === 229;
+            if (e.key === 'Enter' && !e.shiftKey && !composing && enterToSave.checked) {
+                e.preventDefault();
+                textarea.blur();
+            }
+        });
+    }
+
+    function saveEdit(edit) {
+        // An emptied note keeps its previous text
+        const text = edit.textarea.value.trim() || edit.originalText;
+
+        // Written straight from memory: a read first might not finish before the popup closes
+        savedItems = savedItems.map(i => i.id === edit.id ? { ...i, text: text } : i);
+        edit.pendingWrites++;
+        chrome.storage.local.set({ savedItems: savedItems }, function() {
+            edit.pendingWrites--;
+            edit.failed = Boolean(chrome.runtime.lastError);
+            edit.errorMessage.hidden = !edit.failed;
+            closeEditor(edit);
+        });
+    }
+
+    function finishEdit() {
+        const edit = activeEdit;
+        if (!edit || pointerIsDown || document.activeElement === edit.textarea) return;
+        if (edit.failed) {
+            saveEdit(edit); // There may be room now
+        } else {
+            closeEditor(edit);
+        }
+    }
+
+    function closeEditor(edit) {
+        // Stays open while the user is still in it, or while the text is not safely stored
+        if (activeEdit !== edit || edit.pendingWrites || edit.failed) return;
+        if (pointerIsDown || doubleClickTimer || document.activeElement === edit.textarea) return;
+        activeEdit = null;
+        renderItems();
     }
 
     // Add recover button functionality

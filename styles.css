@@ -606,9 +606,18 @@ body {
     word-break: break-all;
 }
 
-.edit-textarea {
+.edit-box {
     flex: 1;
+    min-width: 0;
     margin-right: 8px;
+}
+
+.edit-error {
+    color: #f44336;
+    margin-top: 2px;
+}
+
+.edit-textarea {
     padding: 4px 8px;
     background-color: var(--item-bg);
     border: 1px solid var(--input-border);
