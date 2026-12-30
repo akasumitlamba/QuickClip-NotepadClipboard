@@ -22,6 +22,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const body = document.body;
     const settingsBtn = document.getElementById('settingsBtn');
     const settingsPanel = document.querySelector('.settings-panel');
+    const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    const mainView = document.getElementById('mainView');
+    const savedItemsBox = document.querySelector('.saved-items');
+    const brandTitle = document.querySelector('.brand-title');
+    const undoButton = document.getElementById('undoButton');
     const showCopyBtn = document.getElementById('showCopyBtn');
     const showDeleteBtn = document.getElementById('showDeleteBtn');
     const showExpandBtn = document.getElementById('showExpandBtn');
@@ -36,7 +41,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const increaseFont = document.getElementById('increaseFont');
     const fontSizeValue = document.getElementById('fontSizeValue');
     const clearSearchBtn = document.querySelector('.clear-search');
-    const creditLink = document.getElementById('creditLink');
     const charCount = document.getElementById('charCount');
 
     let savedItems = [];
@@ -51,42 +55,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let linkClickTimer = null;
     const expandedIds = new Set();
     let currentTheme = localStorage.getItem('theme') || 'dark';
-
-    // Cycle footer messages
-    if (creditLink) {
-        const footerMessages = [
-            {
-                text: '<svg class="icon" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg> Made by @akasumitlamba',
-                url: 'https://www.linkedin.com/in/akasumitlamba/'
-            },
-            {
-                text: '<svg class="icon" viewBox="0 0 24 24"><path d="M22 6h-4.18A3.001 3.001 0 0 0 12.5 3c-.11 0-.22.01-.32.03C11.54 2.38 10.82 2 10 2a3.001 3.001 0 0 0-3 3c0 .28.04.55.11.81A2.99 2.99 0 0 0 2 6v3h20V6zM10 4a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm4.5 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zM2 11v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-8H2zm9 8H4v-6h7v6zm9 0h-7v-6h7v6z"/></svg> Get QuickClip Pro (Free)',
-                url: 'https://chromewebstore.google.com/detail/ndibnfgbmcfgoeapohknfeeiilgfhdjg?utm_source=item-share-cb'
-            },
-            {
-                text: '<svg class="icon" viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27z"/></svg> Rate us 5 stars',
-                url: 'https://chromewebstore.google.com/detail/mjdfflpebcmmpipdeeianpjfolmhkmna?utm_source=item-share-cb'
-            },
-            {
-                text: '<svg class="icon" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92c0-1.61-1.31-2.92-2.92-2.92z"/></svg> Share QuickClip',
-                url: 'https://chromewebstore.google.com/detail/mjdfflpebcmmpipdeeianpjfolmhkmna?utm_source=item-share-cb'
-            }
-        ];
-        
-        let messageIndex = parseInt(localStorage.getItem('footerMessageIndex') || '0', 10);
-        
-        // Ensure index is within bounds (in case we add/remove messages later)
-        if (isNaN(messageIndex) || messageIndex >= footerMessages.length) {
-            messageIndex = 0;
-        }
-        
-        const currentMessage = footerMessages[messageIndex];
-        creditLink.innerHTML = currentMessage.text;
-        creditLink.href = currentMessage.url;
-        
-        // Save the next index for the next open
-        localStorage.setItem('footerMessageIndex', ((messageIndex + 1) % footerMessages.length).toString());
-    }
+    let listScrollTop = 0;
 
     // Initialize settings panel state
     settingsPanel.style.display = 'none';
@@ -378,10 +347,9 @@ document.addEventListener('DOMContentLoaded', function() {
     // Add event listener for recover button setting change
     showRecoverBtn.addEventListener('change', function() {
         saveSettings();
-        const recoverButton = document.getElementById('undoButton');
         if (!showRecoverBtn.checked) {
             // Hide button and clear state immediately if turned off
-            recoverButton.style.display = 'none';
+            setRecoverVisible(false);
             deletedItems = []; 
             preDeletionSavedItems = null;
             if (undoTimeout) {
@@ -391,32 +359,31 @@ document.addEventListener('DOMContentLoaded', function() {
             hasRecovered = false; // Reset recovery flag if toggled off
         } else {
             // If turned on, check if there's a pending recovery state
-            if (deletedItems.length > 0 && !hasRecovered) {
-                recoverButton.style.display = 'flex';
-                // Optionally restart timeout? Better to let next delete handle it.
-            } else {
-                recoverButton.style.display = 'none'; // Keep hidden if no pending recovery
-            }
+            setRecoverVisible(deletedItems.length > 0 && !hasRecovered);
         }
     });
 
-    // Toggle settings panel
+    // Recover takes the title's place, so it never moves or resizes the list
+    function setRecoverVisible(visible) {
+        undoButton.style.display = visible ? 'flex' : 'none';
+        brandTitle.style.display = visible ? 'none' : '';
+    }
+
+    // Settings replaces the main view at the same height, so switching never resizes the popup
     settingsBtn.addEventListener('click', function() {
-        const isHidden = !settingsPanel.classList.contains('active');
-        if (isHidden) {
-            settingsPanel.style.display = 'block';
-            // Force a reflow to ensure the animation works
-            void settingsPanel.offsetWidth;
-            settingsPanel.classList.add('active');
-        } else {
-            settingsPanel.classList.remove('active');
-            // Wait for animation to complete before hiding
-            setTimeout(() => {
-                if (!settingsPanel.classList.contains('active')) {
-                    settingsPanel.style.display = 'none';
-                }
-            }, 300);
-        }
+        listScrollTop = savedItemsBox.scrollTop;
+        body.style.height = body.getBoundingClientRect().height + 'px';
+        mainView.style.display = 'none';
+        settingsPanel.style.display = 'flex';
+        closeSettingsBtn.focus();
+    });
+
+    closeSettingsBtn.addEventListener('click', function() {
+        settingsPanel.style.display = 'none';
+        mainView.style.display = '';
+        body.style.height = '';
+        savedItemsBox.scrollTop = listScrollTop;
+        settingsBtn.focus();
     });
 
     // Show/hide clear button based on search input
@@ -700,13 +667,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         chrome.storage.local.set({ savedItems: currentItems }, function() {
                             if (!document.querySelector('.edit-textarea:focus')) renderItems();
                             // Show recover button ONLY if setting is enabled and it hasn't been used yet
-                            const recoverButton = document.getElementById('undoButton');
-                            if (showRecoverBtn.checked && !hasRecovered) {
-                                recoverButton.style.display = 'flex';
-                            } else {
-                                // Explicitly hide if setting is off or already recovered
-                                recoverButton.style.display = 'none';
-                            }
+                            setRecoverVisible(showRecoverBtn.checked && !hasRecovered);
                             
                             // Always reset the timeout on each deletion within the sequence
                             if (undoTimeout) {
@@ -717,7 +678,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 undoTimeout = setTimeout(() => {
                                     // Check again if setting is still enabled and recovery hasn't happened
                                     if (showRecoverBtn.checked && !hasRecovered) {
-                                        recoverButton.style.display = 'none';
+                                        setRecoverVisible(false);
                                         deletedItems = []; // Clear deleted items if timeout expires before recovery
                                     } 
                                     // If setting was turned off or recovery happened during timeout, do nothing here
@@ -906,8 +867,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // Add recover button functionality
-    document.getElementById('undoButton').addEventListener('click', function() {
-        const recoverButton = this;
+    undoButton.addEventListener('click', function() {
         // Double-check setting before allowing recovery
         if (showRecoverBtn.checked && deletedItems.length > 0 && !isRecovering && !hasRecovered) {
             isRecovering = true;
@@ -930,7 +890,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 chrome.storage.local.set({ savedItems: currentItems }, function() {
                     if (!document.querySelector('.edit-textarea:focus')) renderItems();
                     
-                    recoverButton.style.display = 'none'; // Always hide after recovery
+                    setRecoverVisible(false); // Always hide after recovery
                     deletedItems = [];
                     isRecovering = false;
                     hasRecovered = true; 

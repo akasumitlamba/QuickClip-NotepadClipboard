@@ -37,15 +37,15 @@ Pro adds support for images and links alongside text snippets, custom tags for o
 
 **Search:** Filters your saved items as you type.
 
-**Themes:** Light and dark mode, toggled from the toolbar.
+**Themes:** Light and dark mode, switched in Settings.
 
 **Local storage:** Everything stays on your machine, nothing is sent anywhere.
 
-**Undo deletes:** Accidentally deleted something? There's a recover option (can be hidden in settings if you don't need it).
+**Undo deletes:** Accidentally deleted something? A Recover button takes the title's place for 10 seconds (can be hidden in settings if you don't need it).
 
 **Editing:** Double-click any saved item to edit it in place. Changes are saved as you type. Press Enter to finish (configurable).
 
-**Settings:** You can toggle individual buttons on/off (Copy, Delete, Expand, Save, Paste & Save, Recover), enable or disable the search bar, adjust font size, and configure how Enter and double-click behave.
+**Settings:** You can toggle individual buttons on/off (Copy, Delete, Expand, Save, Paste & Save, Recover), enable or disable the search bar, adjust font size, and configure how Enter and double-click behave. Links to rate and share QuickClip are at the bottom.
 
 ## Installation
 
@@ -56,7 +56,7 @@ Pro adds support for images and links alongside text snippets, custom tags for o
 
 ## Usage
 
-Pin the extension so the icon stays in your toolbar, then click it to open the popup. Type or paste text, hit Save, and it'll show up in your list. From there you can copy, delete, edit, or expand items. Click the settings icon to adjust things to your liking.
+Pin the extension so the icon stays in your toolbar, then click it to open the popup. Type or paste text, hit Save, and it'll show up in your list. From there you can copy, delete, edit, or expand items. Click the settings icon to adjust things to your liking, and the close button to go back.
 
 ## Built With
 
