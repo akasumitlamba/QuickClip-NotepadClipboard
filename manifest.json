@@ -1,30 +1,13 @@
 {
   "manifest_version": 3,
   "name": "QuickClip-NotepadClipboard",
-  "version": "3.1",
+  "version": "3.3",
   "description": "A simple clipboard/notepad tool for saving and managing text snippets",
   "permissions": [
     "storage",
     "clipboardWrite",
-    "clipboardRead",
-    "contextMenus",
-    "notifications",
-    "scripting",
-    "activeTab",
-    "tabs"
+    "clipboardRead"
   ],
-  "background": {
-    "service_worker": "background.js"
-  },
-  "commands": {
-    "save-selection-or-page": {
-      "suggested_key": {
-        "default": "Ctrl+Shift+S",
-        "mac": "Command+Shift+S"
-      },
-      "description": "Save selected text or page URL to QuickClip"
-    }
-  },
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
